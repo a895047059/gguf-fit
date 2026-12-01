@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.nodebudget/gguf-fit",
+  "title": "GGUF Fit",
+  "description": "Zero-download GGUF VRAM/KV-cache fit calculator, hardware probe, and local LLM runtime doctor.",
+  "version": "1.0.0",
+  "websiteUrl": "https://nodebudget.dev/tools/local-llm-vram-mini-pc-checker/",
+  "repository": {
+    "url": "https://github.com/a895047059/gguf-fit",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "gguf-fit",
+      "version": "1.0.0",
+      "runtimeHint": "uvx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

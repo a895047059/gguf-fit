@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gguf-fit"
+version = "1.0.0"
+description = "Zero-download GGUF v2/v3 header parser, exact KV-cache VRAM fit calculator (GQA/MLA/SWA/MoE), local LLM runtime doctor, and MCP server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Yuanqiang Leng", email = "hello@lyq705.com" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = [
+  "gguf",
+  "llm",
+  "vram",
+  "llama-cpp",
+  "ollama",
+  "vllm",
+  "kv-cache",
+  "apple-silicon",
+  "mcp",
+  "huggingface",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: System :: Hardware",
+]
+
+[project.urls]
+Homepage = "https://nodebudget.dev/tools/local-llm-vram-mini-pc-checker/"
+Repository = "https://github.com/a895047059/gguf-fit"
+Issues = "https://github.com/a895047059/gguf-fit/issues"
+Documentation = "https://nodebudget.dev/guides/claude-code-local-llm-vs-gpu-cloud-break-even/"
+
+[project.scripts]
+gguf-fit = "gguf_fit.cli:main"
+gguf-fit-mcp = "gguf_fit.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

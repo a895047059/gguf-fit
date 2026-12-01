@@ -1,0 +1,157 @@
+name: "GGUF Fit — Local LLM VRAM & KV-Cache Check"
+description: "Check Hugging Face GGUF models for VRAM fit, KV-cache footprint, GPU offload layers, and tok/s without downloading weights."
+author: "NodeBudget"
+branding:
+  icon: "cpu"
+  color: "blue"
+
+inputs:
+  model:
+    description: "Hugging Face repo ID (owner/repo[:QUANT]), direct .gguf URL, or local .gguf path"
+    required: true
+  gpu:
+    description: "Target hardware preset (rtx-4090, rtx-5090, dual-3090, rtx-4060-ti-16g, rtx-3060-12g, m4-16g, m4-24g, m4-pro-48g, m4-max-64g, m4-max-128g, strix-halo-128g)"
+    required: false
+    default: "rtx-4090"
+  vram:
+    description: "Optional custom VRAM/unified RAM override in GiB"
+    required: false
+    default: ""
+  bw:
+    description: "Optional custom memory bandwidth override in GB/s"
+    required: false
+    default: ""
+  ctx:
+    description: "Target context length (e.g. 32768 or 32k)"
+    required: false
+    default: "32768"
+  kv:
+    description: "KV cache quantization (fp16, q8_0, q4_0)"
+    required: false
+    default: "q8_0"
+  quant:
+    description: "Optional specific quantization tag (e.g. Q4_K_M, Q8_0)"
+    required: false
+    default: ""
+  all-quants:
+    description: "Include full quantization comparison table (true/false)"
+    required: false
+    default: "false"
+  comment-pr:
+    description: "Upsert a single <!-- gguf-fit-report --> comment on pull requests (true/false)"
+    required: false
+    default: "true"
+  fail-on-oom:
+    description: "Fail the workflow step if the model verdict is OOM (true/false)"
+    required: false
+    default: "false"
+  python-version:
+    description: "Python version (>=3.10)"
+    required: false
+    default: "3.11"
+  github-token:
+    description: "GitHub token used only when comment-pr is true on pull_request events"
+    required: false
+    default: "${{ github.token }}"
+
+outputs:
+  status:
+    description: "Fit status verdict (FITS, TIGHT, PARTIAL, OOM)"
+    value: ${{ steps.run-gguf-fit.outputs.status }}
+  total-gib:
+    description: "Total estimated memory in binary GiB"
+    value: ${{ steps.run-gguf-fit.outputs.total_gib }}
+  usable-gib:
+    description: "Usable VRAM/unified memory budget in binary GiB"
+    value: ${{ steps.run-gguf-fit.outputs.usable_gib }}
+  tok-s:
+    description: "Estimated decode speed in tokens/sec"
+    value: ${{ steps.run-gguf-fit.outputs.tok_s }}
+  report-markdown:
+    description: "Markdown report body"
+    value: ${{ steps.run-gguf-fit.outputs.report_markdown }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Run gguf-fit inspection
+      id: run-gguf-fit
+      shell: bash
+      env:
+        PYTHONPATH: "${{ github.action_path }}/src"
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_GPU: ${{ inputs.gpu }}
+        INPUT_VRAM: ${{ inputs.vram }}
+        INPUT_BW: ${{ inputs.bw }}
+        INPUT_CTX: ${{ inputs.ctx }}
+        INPUT_KV: ${{ inputs.kv }}
+        INPUT_QUANT: ${{ inputs.quant }}
+        INPUT_ALL_QUANTS: ${{ inputs.all-quants }}
+        INPUT_FAIL_ON_OOM: ${{ inputs.fail-on-oom }}
+      run: |
+        python3 - <<'PY'
+        import json, os, subprocess, sys, uuid
+
+        cmd = [sys.executable, "-m", "gguf_fit", os.environ["INPUT_MODEL"], "--ctx", os.environ["INPUT_CTX"], "--kv", os.environ["INPUT_KV"]]
+        if os.environ.get("INPUT_GPU"):
+            cmd += ["--gpu", os.environ["INPUT_GPU"]]
+        if os.environ.get("INPUT_VRAM"):
+            cmd += ["--vram", os.environ["INPUT_VRAM"]]
+        if os.environ.get("INPUT_BW"):
+            cmd += ["--bw", os.environ["INPUT_BW"]]
+        if os.environ.get("INPUT_QUANT"):
+            cmd += ["--quant", os.environ["INPUT_QUANT"]]
+        if os.environ.get("INPUT_ALL_QUANTS", "").lower() == "true":
+            cmd += ["--all-quants"]
+
+        json_out = subprocess.check_output(cmd + ["--json"], text=True)
+        md_out = subprocess.check_output(cmd + ["--markdown"], text=True)
+        data = json.loads(json_out)
+        fit = data["fit"]
+
+        delim = f"EOF_{uuid.uuid4().hex}"
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"status={fit['status']}\n")
+            fh.write(f"total_gib={fit['total_gib']}\n")
+            fh.write(f"usable_gib={fit['usable_gib']}\n")
+            fh.write(f"tok_s={fit['tok_s']}\n")
+            fh.write(f"report_markdown<<{delim}\n{md_out}\n{delim}\n")
+
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sfh:
+            sfh.write(md_out + "\n")
+
+        print(md_out)
+        if os.environ.get("INPUT_FAIL_ON_OOM", "").lower() == "true" and fit["status"] == "OOM":
+            print(f"::error::Model {fit['model_name']} ({fit['quant']}) OOM on {fit['hardware_name']} ({fit['total_gib']} / {fit['usable_gib']} GiB)")
+            sys.exit(1)
+        PY
+
+    - name: Upsert PR comment
+      if: inputs.comment-pr == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      env:
+        REPORT_MD: ${{ steps.run-gguf-fit.outputs.report_markdown }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const marker = "<!-- gguf-fit-report -->";
+          const body = `${marker}\n${process.env.REPORT_MD || ""}`;
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner,
+            repo,
+            issue_number,
+            per_page: 100,
+          });
+          const existing = comments.find((c) => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          }
