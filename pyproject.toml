@@ -40,8 +40,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://nodebudget.dev/tools/local-llm-vram-mini-pc-checker/"
-Repository = "https://github.com/a895047059/gguf-fit"
-Issues = "https://github.com/a895047059/gguf-fit/issues"
+Repository = "https://github.com/nodebudget/gguf-fit"
+Issues = "https://github.com/nodebudget/gguf-fit/issues"
 Documentation = "https://nodebudget.dev/guides/claude-code-local-llm-vs-gpu-cloud-break-even/"
 
 [project.scripts]

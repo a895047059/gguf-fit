@@ -101,7 +101,7 @@ jobs:
   gguf-fit:
     runs-on: ubuntu-latest
     steps:
-      - uses: a895047059/gguf-fit@v1
+      - uses: nodebudget/gguf-fit@v1
         with:
           model: unsloth/Qwen2.5-Coder-7B-Instruct-GGUF
           gpu: rtx-4090
@@ -119,7 +119,7 @@ Set `comment-pr: "false"` to write only to the GitHub Job Summary without commen
 Want inline `FITS / TIGHT / OOM` badges and 1-click launch commands directly inside Hugging Face `/tree/main` file tables and Ollama library pages?
 
 - **Local LLM VRAM & GGUF Fit Checker** (Chrome Web Store & Firefox Add-ons) — shares the exact same GGUF binary header parser and KV-cache math engine.
-- Source: [nodebudget-chrome-extension](https://github.com/a895047059/nodebudget-chrome-extension)
+- Source: [nodebudget-chrome-extension](https://github.com/nodebudget/nodebudget-chrome-extension)
 
 ## Architecture & Methodology
 
