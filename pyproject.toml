@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gguf-fit"
-version = "1.0.0"
+version = "1.0.1"
 description = "Zero-download GGUF v2/v3 header parser, exact KV-cache VRAM fit calculator (GQA/MLA/SWA/MoE), local LLM runtime doctor, and MCP server."
 readme = "README.md"
 license = "MIT"

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 from typing import Any
 
 from .doctor import DoctorReport
-from .gguf_parser import InspectionResult
+from .gguf_parser import InspectionResult, infer_params_b_from_name
 from .hardware import HardwareSpec
-from .math_engine import FitResult
+from .math_engine import GIB, FitResult, lookup_bpp
 
 NODEBUDGET_CHECKER_URL = "https://nodebudget.dev/tools/local-llm-vram-mini-pc-checker/"
 NODEBUDGET_STRIX_URL = "https://nodebudget.dev/specs/strix-halo-128gb-vs-mac-mini-m4-pro/"
@@ -48,14 +49,81 @@ def _fmt_ctx(ctx: int) -> str:
     return f"{ctx // 1024}k" if ctx >= 1024 and ctx % 1024 == 0 else f"{ctx:,}"
 
 
+_MOE_HINT_RE = re.compile(r"(?:^|[-_/\s])(moe|mixtral|a\d+(?:\.\d+)?b)(?:$|[-_/\s.])", re.IGNORECASE)
+
+
+def _map_model_preset(insp: InspectionResult, fit: FitResult) -> str:
+    """Map an inspected GGUF model to the closest NodeBudget VRAM checker preset slug."""
+    m = insp.model
+    label = f"{m.repo_id} {m.name}".strip()
+    params_b = m.params_b or infer_params_b_from_name(m.repo_id) or infer_params_b_from_name(m.name)
+    if params_b <= 0.0 and fit.weights_gib > 0.0:
+        bpp = max(1.0, lookup_bpp(fit.quant))
+        params_b = (fit.weights_gib * GIB * 8.0) / (bpp * 1e9)
+    is_moe = m.is_moe or bool(_MOE_HINT_RE.search(label))
+    if is_moe:
+        if params_b >= 170.0:
+            return "moe_235b"
+        if params_b >= 60.0:
+            return "moe_122b"
+        return "qwen_30b_moe"
+    if params_b >= 50.0:
+        return "llama_70b"
+    if params_b >= 22.0:
+        return "qwen_32b"
+    if params_b >= 11.0:
+        return "qwen_14b"
+    return "qwen_7b"
+
+
+def _map_quant_preset(quant: str) -> str:
+    """Map GGUF quant string to lowercase NodeBudget VRAM checker option value."""
+    raw = (quant or "q4_k_m").strip().lower()
+    if raw.startswith("ud-"):
+        raw = raw[3:]
+    if raw in ("q4_k_m", "q6_k", "q8_0", "fp16"):
+        return raw
+    if raw in ("bf16", "f16", "f32", "fp32"):
+        return "fp16"
+    bpp = lookup_bpp(quant)
+    if bpp >= 12.0:
+        return "fp16"
+    if bpp >= 7.5:
+        return "q8_0"
+    if bpp >= 5.8:
+        return "q6_k"
+    return "q4_k_m"
+
+
+def _map_kv_preset(kv: str) -> str:
+    """Map gguf-fit KV dtype to NodeBudget VRAM checker radio value (`f16`, `q8_0`, `q4_0`)."""
+    raw = (kv or "q8_0").strip().lower()
+    return {
+        "fp16": "f16",
+        "f16": "f16",
+        "bf16": "f16",
+        "q8": "q8_0",
+        "q8_0": "q8_0",
+        "fp8": "q8_0",
+        "q4": "q4_0",
+        "q4_0": "q4_0",
+    }.get(raw, "q8_0")
+
+
+def _map_ctx_k(ctx: int) -> int:
+    """Convert context token length to numeric K value clamped to checker range [4, 128]."""
+    k_val = int(round(max(1, int(ctx)) / 1024.0))
+    return max(4, min(128, k_val))
+
+
 def _a_layer_deep_link(insp: InspectionResult, fit: FitResult) -> str:
-    model_id = insp.model.repo_id or insp.model.name
     params = urllib.parse.urlencode({
-        "model": model_id,
-        "q": fit.quant,
-        "ctx": f"{max(1, fit.ctx // 1024)}k",
-        "kv": fit.kv,
-        "from": "gguf-fit",
+        "model": _map_model_preset(insp, fit),
+        "q": _map_quant_preset(fit.quant),
+        "ctx": str(_map_ctx_k(fit.ctx)),
+        "kv": _map_kv_preset(fit.kv),
+        "utm_source": "gguf-fit",
+        "utm_medium": "cli",
     })
     return f"{NODEBUDGET_CHECKER_URL}?{params}"
 

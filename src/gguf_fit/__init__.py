@@ -3,7 +3,7 @@
 from .hardware import PRESETS, HardwareSpec, detect_hardware, resolve_hardware
 from .math_engine import BPP, EFF, GIB, KV_BYTES, FitResult, ModelSpec, compute_fit
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "__version__",
